@@ -1,0 +1,21 @@
+# Reddit Video Engine
+# Author: Faheem Alvi <faheemalvi2000@gmail.com>
+
+services:
+  reddit-video-engine:
+    build: .
+    container_name: reddit-video-engine
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./posts:/app/backend/posts
+      - ./videos:/app/backend/videos
+      - ./backgrounds:/app/backend/backgrounds
+      - ./audio:/app/backend/audio
+      - ./music:/app/backend/music
+      - ./backend/config.json:/app/backend/config.json
+      - ./backend/channels.json:/app/backend/channels.json
+      - ./backend/src:/app/backend/src
+    environment:
+      - PYTHONUNBUFFERED=1
