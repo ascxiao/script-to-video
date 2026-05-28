@@ -20,7 +20,7 @@ import re
 import glob
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -56,6 +56,9 @@ else:
 FRONTEND_ASSETS = os.path.join(FRONTEND_DIST, "assets")
 CONFIG_PATH = os.path.join(PROJECT_ROOT, "config.json")
 CONFIG_EXAMPLE_PATH = os.path.join(PROJECT_ROOT, "config.json.example")
+# ASSETS_ROOT is the true workspace root (one level above backend/)
+# backgrounds/ and music/ live here, not inside backend/
+ASSETS_ROOT = os.path.dirname(PROJECT_ROOT)
 
 DEFAULT_CONFIG = {
     "subreddits": ["AskReddit"],
@@ -359,6 +362,15 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, 
 if os.path.isdir(FRONTEND_ASSETS):
     app.mount("/assets", StaticFiles(directory=FRONTEND_ASSETS), name="assets")
 
+# Mount background videos & music static folders for browser preview
+bg_dir = os.path.join(ASSETS_ROOT, "backgrounds")
+os.makedirs(bg_dir, exist_ok=True)
+app.mount("/static-backgrounds", StaticFiles(directory=bg_dir), name="static-backgrounds")
+
+music_dir = os.path.join(ASSETS_ROOT, "music")
+os.makedirs(music_dir, exist_ok=True)
+app.mount("/static-music", StaticFiles(directory=music_dir), name="static-music")
+
 
 @app.get("/api/health")
 async def health():
@@ -372,7 +384,7 @@ async def get_config():
 
 @app.get("/api/music/list")
 async def list_music():
-    music_dir = os.path.join(PROJECT_ROOT, "music")
+    music_dir = os.path.join(ASSETS_ROOT, "music")
     if not os.path.exists(music_dir):
         os.makedirs(music_dir, exist_ok=True)
     files = [f for f in os.listdir(music_dir) if f.lower().endswith(('.mp3', '.wav', '.m4a', '.aac'))]
@@ -703,6 +715,7 @@ async def run_pipeline_ai(req: dict = {}):
     return {"started": True}
 
 
+@app.post("/api/pipeline/reset")
 async def reset_pipeline():
     if pipeline_state["is_running"]:
         raise HTTPException(409, "Cannot reset while running")
@@ -1945,6 +1958,94 @@ async def get_stats():
         "success_rate": success_rate,
         "total_runs": stats["total_runs"],
     }
+
+
+@app.get("/api/music/list")
+async def list_music():
+    music_dir = os.path.join(ASSETS_ROOT, "music")
+    os.makedirs(music_dir, exist_ok=True)
+    files = [f for f in os.listdir(music_dir) if f.lower().endswith(('.mp3', '.wav', '.m4a', '.aac'))]
+    return {"music_files": sorted(files)}
+
+
+@app.get("/api/backgrounds/list")
+async def list_backgrounds():
+    bg_dir = os.path.join(ASSETS_ROOT, "backgrounds")
+    os.makedirs(bg_dir, exist_ok=True)
+    files = [f for f in os.listdir(bg_dir) if f.lower().endswith(('.mp4', '.mov', '.avi', '.mkv'))]
+    return {"background_files": sorted(files)}
+
+
+@app.post("/api/assets/upload-video")
+async def upload_video(file: UploadFile = File(...)):
+    bg_dir = os.path.join(ASSETS_ROOT, "backgrounds")
+    os.makedirs(bg_dir, exist_ok=True)
+    
+    filename = os.path.basename(file.filename)
+    if not filename.lower().endswith(('.mp4', '.mov', '.avi', '.mkv')):
+        raise HTTPException(400, "Only video files are allowed (.mp4, .mov, .avi, .mkv)")
+        
+    out_path = os.path.join(bg_dir, filename)
+    try:
+        with open(out_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        _log(f"Successfully uploaded video asset: {filename}")
+        return {"success": True, "filename": filename}
+    except Exception as e:
+        _log(f"Failed to upload video asset: {e}")
+        raise HTTPException(500, f"Failed to save video: {str(e)}")
+
+
+@app.post("/api/assets/upload-music")
+async def upload_music(file: UploadFile = File(...)):
+    music_dir = os.path.join(ASSETS_ROOT, "music")
+    os.makedirs(music_dir, exist_ok=True)
+    
+    filename = os.path.basename(file.filename)
+    if not filename.lower().endswith(('.mp3', '.wav', '.m4a', '.aac')):
+        raise HTTPException(400, "Only audio files are allowed (.mp3, .wav, .m4a, .aac)")
+        
+    out_path = os.path.join(music_dir, filename)
+    try:
+        with open(out_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+        _log(f"Successfully uploaded music asset: {filename}")
+        return {"success": True, "filename": filename}
+    except Exception as e:
+        _log(f"Failed to upload music asset: {e}")
+        raise HTTPException(500, f"Failed to save music: {str(e)}")
+
+
+@app.delete("/api/assets/video/{filename}")
+async def delete_video_asset(filename: str):
+    bg_dir = os.path.join(ASSETS_ROOT, "backgrounds")
+    filename = os.path.basename(filename)
+    filepath = os.path.join(bg_dir, filename)
+    if not os.path.exists(filepath):
+        raise HTTPException(404, "Video asset not found")
+    try:
+        os.remove(filepath)
+        _log(f"Deleted video asset: {filename}")
+        return {"success": True}
+    except Exception as e:
+        _log(f"Failed to delete video asset: {e}")
+        raise HTTPException(500, f"Failed to delete video: {str(e)}")
+
+
+@app.delete("/api/assets/music/{filename}")
+async def delete_music_asset(filename: str):
+    music_dir = os.path.join(ASSETS_ROOT, "music")
+    filename = os.path.basename(filename)
+    filepath = os.path.join(music_dir, filename)
+    if not os.path.exists(filepath):
+        raise HTTPException(404, "Music asset not found")
+    try:
+        os.remove(filepath)
+        _log(f"Deleted music asset: {filename}")
+        return {"success": True}
+    except Exception as e:
+        _log(f"Failed to delete music asset: {e}")
+        raise HTTPException(500, f"Failed to delete music: {str(e)}")
 
 
 # ── TTS Provider Management ─────────────────────────────────────────

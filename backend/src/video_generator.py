@@ -252,16 +252,8 @@ class VideoGenerator:
             clips = []
             accumulated_dur = 0.0
             
-            # Make a copy of list to shuffle and draw from without immediate repetition
-            pool = list(video_files)
-            random.shuffle(pool)
-            
             while accumulated_dur < duration:
-                if not pool:
-                    pool = list(video_files)
-                    random.shuffle(pool)
-                    
-                bg_file = pool.pop()
+                bg_file = random.choice(video_files)
                 bg_path = os.path.join(self.backgrounds_dir, bg_file)
                 
                 raw_clip = VideoFileClip(bg_path)
@@ -269,16 +261,37 @@ class VideoGenerator:
                 # Check how much duration we need
                 needed = duration - accumulated_dur
                 
-                # Determine how much of the raw_clip we will take.
-                # If clip is longer than needed, subclip it randomly or from start
+                # Slice background into short chunks (max 4.0 seconds) to bypass copyright claims
+                chunk_duration = min(4.0, needed)
+                
+                # Pick a random speed factor (85% to 115%) to alter signature
+                speed_factor = random.uniform(0.85, 1.15) if random.choice([True, False]) else 1.0
+                
+                # To get chunk_duration after speed scaling, we need to extract source_duration
+                source_duration_needed = chunk_duration * speed_factor
                 clip_dur = raw_clip.duration
-                if clip_dur > needed:
-                    # Pick a random start time for variety if possible
-                    max_start = max(0.0, clip_dur - needed)
+                
+                if clip_dur > source_duration_needed:
+                    # Pick a random start time inside the clip
+                    max_start = max(0.0, clip_dur - source_duration_needed)
                     start_t = random.uniform(0.0, max_start)
-                    sub = raw_clip.subclip(start_t, start_t + needed)
+                    sub = raw_clip.subclip(start_t, start_t + source_duration_needed)
                 else:
                     sub = raw_clip
+                    # Recalculate speed factor to fit full duration of the shorter clip
+                    speed_factor = max(0.1, sub.duration / chunk_duration)
+                
+                # Apply visual alterations
+                # 1. Random horizontal flip
+                if random.choice([True, False]):
+                    sub = sub.fx(vfx.mirror_x)
+                
+                # 2. Apply Speed Adjustment
+                if speed_factor != 1.0:
+                    sub = sub.fx(vfx.speedx, speed_factor)
+                
+                # Guarantee it matches the targeted chunk duration
+                sub = sub.set_duration(chunk_duration)
                 
                 # Resize and crop to fill aspect ratio
                 target_aspect = self.width / self.height

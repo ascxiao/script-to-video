@@ -1,11 +1,12 @@
 import { NavLink } from "react-router-dom";
-import { Video, LayoutDashboard, Newspaper, Settings2, Film } from "lucide-react";
+import { Video, LayoutDashboard, Newspaper, Settings2, Film, Library } from "lucide-react";
 import { useHealth } from "@/hooks/use-api";
 import { cn } from "@/lib/utils";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
   { to: "/videos", label: "Videos", icon: Film },
+  { to: "/assets", label: "Asset Library", icon: Library },
   { to: "/config", label: "Configuration", icon: Settings2 },
 ];
 

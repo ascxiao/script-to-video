@@ -8,7 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
-import { PenTool, Sparkles, Video, Play, Loader2, Music, Volume2, Film } from "lucide-react";
+import { PenTool, Sparkles, Video, Play, Loader2, Music, Volume2, Film, Trash2, Upload } from "lucide-react";
 import { api } from "@/lib/api";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,6 +22,9 @@ export function PostFeed() {
   const [musicFile, setMusicFile] = useState("random");
   const [musicVolume, setMusicVolume] = useState(0.1);
   const [musicList, setMusicList] = useState<string[]>([]);
+  const [backgroundList, setBackgroundList] = useState<string[]>([]);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [uploadingMusic, setUploadingMusic] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // AI draft state
@@ -33,13 +36,105 @@ export function PostFeed() {
   const qc = useQueryClient();
 
   useEffect(() => {
-    // Load background music list
-    api.getMusicList()
-      .then((res) => {
-        setMusicList(res.music_files || []);
-      })
-      .catch((err) => console.error("Failed to load music files:", err));
+    refreshMusic();
+    refreshBackgrounds();
   }, []);
+
+  const refreshMusic = async () => {
+    try {
+      const res = await api.getMusicList();
+      setMusicList(res.music_files || []);
+    } catch (err) {
+      console.error("Failed to load music files:", err);
+    }
+  };
+
+  const refreshBackgrounds = async () => {
+    try {
+      const res = await api.getBackgroundsList();
+      setBackgroundList(res.background_files || []);
+    } catch (err) {
+      console.error("Failed to load background files:", err);
+    }
+  };
+
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingVideo(true);
+    try {
+      await api.uploadVideo(file);
+      toast({
+        title: "Video Uploaded",
+        description: `Successfully uploaded ${file.name} to background footage.`,
+      });
+      await refreshBackgrounds();
+    } catch (err: any) {
+      toast({
+        title: "Upload Failed",
+        description: err.message || "Failed to upload video clip.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploadingVideo(false);
+    }
+  };
+
+  const handleMusicUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingMusic(true);
+    try {
+      await api.uploadMusic(file);
+      toast({
+        title: "Music Uploaded",
+        description: `Successfully uploaded ${file.name} to background tracks.`,
+      });
+      await refreshMusic();
+    } catch (err: any) {
+      toast({
+        title: "Upload Failed",
+        description: err.message || "Failed to upload music track.",
+        variant: "destructive",
+      });
+    } finally {
+      setUploadingMusic(false);
+    }
+  };
+
+  const handleDeleteBackground = async (filename: string) => {
+    try {
+      await api.deleteBackground(filename);
+      toast({
+        title: "Asset Deleted",
+        description: `${filename} has been removed.`,
+      });
+      await refreshBackgrounds();
+    } catch (err: any) {
+      toast({
+        title: "Deletion Failed",
+        description: err.message || "Failed to delete background asset.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDeleteMusic = async (filename: string) => {
+    try {
+      await api.deleteMusic(filename);
+      toast({
+        title: "Asset Deleted",
+        description: `${filename} has been removed.`,
+      });
+      await refreshMusic();
+    } catch (err: any) {
+      toast({
+        title: "Deletion Failed",
+        description: err.message || "Failed to delete music asset.",
+        variant: "destructive",
+      });
+    }
+  };
 
   const handleGenerate = async () => {
     if (!title.trim() || !script.trim()) {

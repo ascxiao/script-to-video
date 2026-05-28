@@ -295,4 +295,45 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ post_id }),
     }),
+
+  // Get backgrounds list
+  getBackgroundsList: () => request<{ background_files: string[] }>("/api/backgrounds/list"),
+
+  // Upload video
+  uploadVideo: async (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_BASE}/api/assets/upload-video`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(error.detail || `Upload failed: ${res.status}`);
+    }
+    return res.json() as Promise<{ success: boolean; filename: string }>;
+  },
+
+  // Upload music
+  uploadMusic: async (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${API_BASE}/api/assets/upload-music`, {
+      method: "POST",
+      body: formData,
+    });
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ detail: res.statusText }));
+      throw new Error(error.detail || `Upload failed: ${res.status}`);
+    }
+    return res.json() as Promise<{ success: boolean; filename: string }>;
+  },
+
+  // Delete video
+  deleteBackground: (filename: string) =>
+    request<{ success: boolean }>(`/api/assets/video/${filename}`, { method: "DELETE" }),
+
+  // Delete music
+  deleteMusic: (filename: string) =>
+    request<{ success: boolean }>(`/api/assets/music/${filename}`, { method: "DELETE" }),
 };
